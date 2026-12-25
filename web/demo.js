@@ -59,11 +59,16 @@
     };
     const fail = c => ({ success: false, error: { code: c } }), ok = data => ({ success: true, ...(data === undefined ? {} : { data }) });
     const V = (path, maxVersion) => ({ path, minVersion: 1, maxVersion });
-    const apis = { 'SYNO.API.Auth': V('entry.cgi', 7), 'SYNO.DownloadStation.Info': V('DownloadStation/info.cgi', 2), 'SYNO.DownloadStation.Task': V('DownloadStation/task.cgi', 3), 'SYNO.DownloadStation.Statistic': V('DownloadStation/statistic.cgi', 1), 'SYNO.DownloadStation2.Task': V('entry.cgi', 2), 'SYNO.FileStation.List': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.File': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.Tracker': V('entry.cgi', 2), 'SYNO.DownloadStation2.BTSearch': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Feed': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Item': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Filter': V('entry.cgi', 1), 'SYNO.DownloadStation2.Settings.Scheduler': V('entry.cgi', 1), 'SYNO.DSM.Info': V('entry.cgi', 2) };
-    const folders = { '/downloads': ['iso', 'apps', 'maps', 'reference'], '/video': ['archive', 'films'], '/video/archive': ['old'], '/photo': [] };
-    const hasFolder = d => { const p = '/' + d, i = p.lastIndexOf('/'); return p in folders || (folders[p.slice(0, i)] || []).includes(p.slice(i + 1)); };
+    const apis = { 'SYNO.API.Auth': V('entry.cgi', 7), 'SYNO.DownloadStation.Info': V('DownloadStation/info.cgi', 2), 'SYNO.DownloadStation.Task': V('DownloadStation/task.cgi', 3), 'SYNO.DownloadStation.Statistic': V('DownloadStation/statistic.cgi', 1), 'SYNO.DownloadStation2.Task': V('entry.cgi', 2), 'SYNO.FileStation.List': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.File': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.Tracker': V('entry.cgi', 2), 'SYNO.DownloadStation2.BTSearch': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Feed': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Item': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Filter': V('entry.cgi', 1), 'SYNO.DownloadStation2.Settings.Scheduler': V('entry.cgi', 1), 'SYNO.DSM.Info': V('entry.cgi', 2), 'SYNO.FileStation.Rename': V('entry.cgi', 2), 'SYNO.FileStation.CreateFolder': V('entry.cgi', 2), 'SYNO.FileStation.CopyMove': V('entry.cgi', 3) };
+    const fs = new Map(), put = (p, size) => { const a = p.split('/'); for (let i = 2; i < a.length; i++) fs.set(a.slice(0, i).join('/'), fs.get(a.slice(0, i).join('/')) || { dir: true, time: t0 - 9e5 }); fs.set(p, size === undefined ? { dir: true, time: t0 - 9e5 } : { size: Math.round(size * GB), time: t0 - 4e4 }); };
+    for (const d of ['downloads/iso', 'downloads/apps', 'downloads/maps', 'downloads/reference', 'video/archive/old', 'video/home', 'photo', 'video/Movies/Metropolis (1927)', 'video/TV/Harbour Lights (2021)/Season 1']) put('/' + d);
+    const V1 = '/downloads/'; put('/video/Movies/Metropolis (1927)/Metropolis (1927).mkv', 9); put('/video/TV/Harbour Lights (2021)/Season 1/Harbour Lights (2021) S01E01.mkv', 1.1);
+    put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/the.general.1926.1080p.bluray.x264-GRP.mkv', 8.4); put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/Subs/2_English.srt', .0001); put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/Subs/3_English.srt', .0001); put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/Subs/4_French.forced.srt', .0001); put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/Sample/sample.mkv', .04); put(V1 + 'the.general.1926.1080p.bluray.x264-GRP/readme.nfo', .00001);
+    for (let e = 2; e < 9; e++) { put(`${V1}Harbour.Lights.S01.1080p.WEB.h264-GRP/Harbour.Lights.S01E0${e}.1080p.WEB.h264-GRP.mkv`, 1.2); put(`${V1}Harbour.Lights.S01.1080p.WEB.h264-GRP/Harbour.Lights.S01E0${e}.1080p.WEB.h264-GRP.en.srt`, .0001); }
+    put(V1 + 'Metropolis_1927_restored_1080p.mp4', 6.2); put(V1 + 'Night Train to Nowhere 2x05-06.avi', .9); put(V1 + 'VID_20261212.mp4', .8); put(V1 + 'Safety Last (1923) [720p].mkv', 2.2);
+    const hasFolder = d => !!fs.get('/' + d)?.dir, kids = p => [...fs].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')), relocate = (a, b, keep) => { for (const [k, v] of [...fs]) if (k === a || k.startsWith(a + '/')) { if (!keep) fs.delete(k); fs.set(b + k.slice(a.length), v); } }, moves = {};
     return {
-      tasks, cfg, sessions,
+      tasks, cfg, sessions, fs,
       handle(path, p, files = []) {
         tick();
         const api = p.api, m = String(p.method || '').toLowerCase();
@@ -90,8 +95,16 @@
           return ok();
         }
         if (api === 'SYNO.FileStation.List') {
-          if (m === 'list_share') return ok({ offset: 0, total: 3, shares: ['downloads', 'video', 'photo'].map(name => ({ name, path: '/' + name, isdir: true, additional: { volume_status: { freespace: 3.21e12, totalspace: 7.98e12, readonly: false } } })) });
-          return ok({ offset: 0, files: (folders[p.folder_path] || []).map(name => ({ name, path: p.folder_path + '/' + name, isdir: true })) });
+          if (m === 'list_share') return ok({ offset: 0, total: 3, shares: [...fs].filter(([k, v]) => v.dir && k.lastIndexOf('/') === 0).map(([k]) => k.slice(1)).map(name => ({ name, path: '/' + name, isdir: true, additional: { volume_status: { freespace: 3.21e12, totalspace: 7.98e12, readonly: false } } })) });
+          let d; try { d = JSON.parse(p.folder_path); } catch { return fail(400); } if (!fs.get(d)?.dir) return fail(408);
+          return ok({ offset: 0, files: kids(d).filter(([, v]) => v.dir || !/dir/.test(p.filetype || '')).map(([path, v]) => ({ name: path.slice(d.length + 1), path, isdir: !!v.dir, additional: { size: v.size || 0, time: { crtime: v.time, mtime: v.time } } })) });
+        }
+        if (api.startsWith('SYNO.FileStation.')) {
+          const g = k => { try { return JSON.parse(p[k]); } catch { return undefined; } };
+          if (api.endsWith('CreateFolder')) { const d = g('folder_path')[0] + '/' + g('name')[0]; if (fs.has(d) && p.force_parent !== 'true') return fail(1100); if (!fs.has(d)) put(d); return ok({ folders: [] }); }
+          if (api.endsWith('Rename')) { const a = g('path')[0], b = a.slice(0, a.lastIndexOf('/') + 1) + g('name')[0]; if (!fs.has(a)) return fail(408); if (fs.has(b)) return fail(414); relocate(a, b); return ok({ files: [] }); }
+          if (m === 'status') { const x = moves[g('taskid')]; return !x ? fail(599) : x.bad ? fail(x.bad) : ok({ finished: Date.now() - x.at > 200, progress: .5 }); }
+          const a = g('path')[0], d = g('dest_folder_path'), b = d + a.slice(a.lastIndexOf('/')), id = 'FileStation_' + (++n); moves[id] = { at: Date.now() }; if (!fs.has(a) || !fs.get(d)?.dir) moves[id].bad = 408; else if (fs.has(b)) moves[id].bad = 1003; else relocate(a, b, p.remove_src !== 'true'); return ok({ taskid: id });
         }
         const P = k => { try { return JSON.parse(p[k]); } catch { return undefined; } };
         if (api === 'SYNO.DSM.Info') return ok({ model: 'DS923+', ram: 4096, temperature: 41, uptime: 1908000, version_string: 'DSM 7.3-81180' });

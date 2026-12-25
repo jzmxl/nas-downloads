@@ -32,9 +32,9 @@ const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } ca
 /* ---------- tabs ---------- */
 const VIEWS = { home: ['Downloads', 'down'], search: ['Search', 'search'], feeds: ['Feeds', 'feed'], web: ['Browser', 'globe'] };
 function show(v) {
-  S.view = v; for (const k in VIEWS) $('v-' + k).hidden = k !== v; if (S.picked) selecting(false); $('fab').hidden = v !== 'home';
-  $('tabbar').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.v === v ? 'page' : 'false')); scrollTo(0, 0);
-  if (v === 'home') { render(); drawGraph(); } if (v === 'search') drawSearch(); if (v === 'feeds') openFeeds(); if (v === 'web') drawWeb();
+  S.view = v; for (const k of [...Object.keys(VIEWS), 'tidy']) $('v-' + k).hidden = k !== v; if (S.picked) selecting(false); $('fab').hidden = v !== 'home';
+  $('tabbar').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'tidy' ? 'home' : v) ? 'page' : 'false')); scrollTo(0, 0);
+  if (v === 'home') { render(); drawGraph(); } if (v === 'search') drawSearch(); if (v === 'feeds') openFeeds(); if (v === 'web') drawWeb(); if (v === 'tidy') { drawTidy(); if (!TD.items && !TD.busy) scanTidy(); }
 }
 const quickAdd = url => { draft.text = url; draft.files = []; addSheet(); };
 const line = (title, sub, k, extra = '') => `<button class="hit" data-k="${esc(k)}"><span class="name">${title}</span><span class="hint">${sub}</span>${extra}</button>`;
@@ -182,5 +182,5 @@ async function scan() {
 
 function wireMore() {
   Object.assign(PATHS, ICONS_EXTRA); $('tabbar').innerHTML = Object.entries(VIEWS).map(([k, [n, i]]) => `<button data-v="${k}" aria-current="${k === 'home' ? 'page' : 'false'}">${icon(i)}${n}</button>`).join('');
-  $('tabbar').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; if (S.view === b.dataset.v) { if (S.view === 'feeds' && FD.open) return openFeeds(); return scrollTo({ top: 0, behavior: 'smooth' }); } show(b.dataset.v); }; S.view = 'home';
+  $('tabbar').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; if (S.view === b.dataset.v) { if (S.view === 'feeds' && FD.open) return openFeeds(); return scrollTo({ top: 0, behavior: 'smooth' }); } show(b.dataset.v); }; S.view = 'home'; $('tidyBar').onclick = () => show('tidy');
 }

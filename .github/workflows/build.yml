@@ -32,7 +32,7 @@ jobs:
           xcrun simctl install "$ID" sim/Build/Products/Debug-iphonesimulator/NASDownloads.app
           xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo && sleep 25
           xcrun simctl io "$ID" screenshot ../out/simulator.png
-          for v in search feeds; do xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view $v; sleep 8; xcrun simctl io "$ID" screenshot ../out/$v.png; done
+          for v in search tidy; do xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view $v; sleep 8; xcrun simctl io "$ID" screenshot ../out/$v.png; done
           xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view web -page https://example.com; sleep 15
           xcrun simctl io "$ID" screenshot ../out/browser.png
           xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo; sleep 6
@@ -43,4 +43,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.0 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned, so sign with your own certificate."
+        run: gh release create "v2.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.1 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned, so sign with your own certificate."

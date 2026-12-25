@@ -25,7 +25,7 @@ class ApiError extends Error { constructor(msg, code, extra) { super(msg); this.
 const COMMON = { 100: 'The NAS reported an unknown error.', 102: 'Download Station does not seem to be installed or running on this NAS.', 103: 'This NAS does not support that action.', 104: 'This NAS needs a newer Download Station for that.', 105: 'Your NAS account is not allowed to do that.', 119: 'Your sign-in has expired.' };
 const AUTH = { 400: 'That username or password is not right.', 401: 'This NAS account is turned off.', 402: 'This account is not allowed to use Download Station.', 403: 'Enter your 2-step code.', 404: 'That 2-step code did not work. Try the next one.', 406: 'Your NAS requires 2-step sign-in. Set it up in DSM first.', 407: 'The NAS has blocked this connection after too many failed tries.', 408: 'Your NAS password has expired. Change it in DSM.', 409: 'Your NAS password has expired. Change it in DSM.', 410: 'Your NAS password must be changed in DSM first.' };
 const TASK = { 400: 'The torrent file could not be uploaded.', 401: 'Download Station has reached its maximum number of downloads.', 402: 'You do not have permission to save to that folder.', 403: 'That folder does not exist on the NAS.', 404: 'That download no longer exists.', 405: 'That cannot be done to a download in this state.', 406: 'No default folder is set in Download Station. Choose a folder.', 407: 'The folder could not be changed.', 408: 'The file was not found on the NAS.' };
-const NEED = ['SYNO.API.Auth', 'SYNO.DownloadStation.Info', 'SYNO.DownloadStation.Task', 'SYNO.DownloadStation.Statistic', 'SYNO.DownloadStation2.Task', 'SYNO.FileStation.List', F2, T2, B2, R2 + 'Feed', R2 + 'Item', R2 + 'Filter', SC, DI];
+const NEED = ['SYNO.API.Auth', 'SYNO.DownloadStation.Info', 'SYNO.DownloadStation.Task', 'SYNO.DownloadStation.Statistic', 'SYNO.DownloadStation2.Task', 'SYNO.FileStation.List', F2, T2, B2, R2 + 'Feed', R2 + 'Item', R2 + 'Filter', SC, DI, FS + 'Rename', FS + 'CreateFolder', FS + 'CopyMove'];
 
 class Nas {
   constructor(profile, demo) { this.p = profile; this.demo = demo; }
@@ -49,16 +49,17 @@ class Nas {
   }
   async find() {
     if (this.demo) { this.apis = (await this.send('', 'query.cgi', { api: 'SYNO.API.Info', version: 1, method: 'query' })).data; this.base = 'demo'; return; }
-    const list = [...Nas.addresses(this.p.home), ...Nas.addresses(this.p.away)]; if (this.p.last && list.includes(this.p.last)) { list.splice(list.indexOf(this.p.last), 1); list.unshift(this.p.last); }
-    let first;
-    for (const base of list) {
-      try {
-        const r = await this.send(base, 'query.cgi', { api: 'SYNO.API.Info', version: 1, method: 'query', query: NEED.join(',') }, null, 6);
-        if (r?.success && r.data?.['SYNO.API.Auth']) { this.base = this.p.last = base; this.apis = r.data; return; }
-        first ??= new ApiError('That address answered, but it is not a Synology NAS.', 'notnas');
-      } catch (e) { if (e.code === 'cert') throw e; if (!first || first.code === 'offline') first = e; }
-    }
-    throw first || new ApiError('Enter your NAS address.', 'address');
+    const list = [...new Set([...Nas.addresses(this.p.home), ...Nas.addresses(this.p.away)])];
+    if (!list.length) throw new ApiError('Enter your NAS address.', 'address');
+    // Ask every address at once (nothing private is sent), so moving between Wi-Fi and mobile data is quick.
+    const got = list.map(() => null); let hit; const tries = list.map(async (base, i) => {
+      try { const r = await this.send(base, 'query.cgi', { api: 'SYNO.API.Info', version: 1, method: 'query', query: NEED.join(',') }, null, 8); got[i] = r?.success && r.data?.['SYNO.API.Auth'] ? { base, apis: r.data } : { e: new ApiError('That address answered, but it is not a Synology NAS.', 'notnas') }; } catch (e) { got[i] = { e }; }
+      if (got[i].apis) hit?.();
+    });
+    await Promise.race([Promise.all(tries), new Promise(r => { hit = () => setTimeout(r, 900); })]);
+    const best = got.findIndex(g => g?.apis), hostOf = b => new URL(b).hostname, cert = got.findIndex((g, i) => g?.e?.code === 'cert' && (best < 0 || (i < best && hostOf(list[i]) === hostOf(list[best]))));
+    if (cert >= 0) throw got[cert].e; if (best >= 0) { this.base = this.p.last = got[best].base; this.apis = got[best].apis; return; }
+    throw (got.find(g => g?.e && g.e.code !== 'offline') || got.find(g => g?.e))?.e || new ApiError('Could not reach the NAS.', 'offline');
   }
   async login(otp) {
     if (!this.apis) await this.find();
@@ -94,7 +95,7 @@ class Nas {
     }
     return this.call('SYNO.DownloadStation.Task', 'create', { destination: destination || undefined }, [{ name: 'file', filename: f.name, data: f.data }]);
   }
-  folders(path) { return path ? this.call('SYNO.FileStation.List', 'list', { folder_path: path, filetype: 'dir', limit: 500 }, null, 2).then(d => d.files) : this.call('SYNO.FileStation.List', 'list_share', { additional: '["volume_status"]' }, null, 2).then(d => d.shares); }
+  folders(path) { return path ? this.call('SYNO.FileStation.List', 'list', { folder_path: J(path), filetype: J('dir'), offset: 0, limit: 2000 }, null, 2).then(d => d.files) : this.call('SYNO.FileStation.List', 'list_share', { additional: '["volume_status"]' }, null, 2).then(d => d.shares); }
 }
 
 /* ---------- state ---------- */
@@ -207,7 +208,7 @@ async function poll() {
   busy = true; const nas = S.nas, mine = epoch;
   try {
     const [tasks, st] = await Promise.all([nas.tasks(), nas.stats().catch(() => null)]); if (nas !== S.nas) return;
-    if (mine === epoch) { const was = S.tasks, now = tasks.map(norm); S.tasks = now; if (S.ready) watchFinish(was, now); }
+    if (mine === epoch) { const was = S.tasks, now = tasks.map(norm); S.tasks = now; if (S.ready) { watchFinish(was, now); if (now.some(t => /finished|seeding/.test(t.status) && was.some(b => b.id === t.id && b.pct < 1))) setTimeout(() => scanTidy(true), 4000); } }
     S.dl = st ? +st.speed_download || 0 : S.tasks.reduce((a, t) => a + t.dl, 0); S.ul = st ? +st.speed_upload || 0 : S.tasks.reduce((a, t) => a + t.ul, 0);
     S.hist.push([S.dl, S.ul]); if (S.hist.length > 60) S.hist.shift(); S.fails = 0; S.ready = true;
     if (S.picked) for (const id of S.picked) if (!S.tasks.some(t => t.id === id)) S.picked.delete(id);
@@ -216,16 +217,16 @@ async function poll() {
   } catch (e) {
     if (nas !== S.nas) return; S.fails++; S.err = e;
     if (e.auth || e.code === 'cert') { status('bad', e.auth ? 'Sign-in needed' : 'Check NAS certificate'); S.stop = true; if (!S.sheet) signIn(e); }
-    else { status('bad', S.fails > 1 ? 'Can’t reach your NAS, retrying' : 'Reconnecting'); if (S.fails > 1) { nas.apis = null; nas.sid = null; } }
-  } finally { busy = false; clearTimeout(timer); if (S.again) { S.again = false; poll(); } else if (S.nas && !S.stop) timer = setTimeout(poll, Math.min(10000, 2500 * (1 + S.fails))); }
+    else { status(S.fails > 2 ? 'bad' : '', S.fails > 2 ? 'Can’t reach your NAS, retrying' : 'Reconnecting'); if (e.code === 'offline' || e.code === 'notnas') nas.apis = null; if (S.fails > 3) nas.sid = null; }
+  } finally { busy = false; clearTimeout(timer); if (S.again) { S.again = false; poll(); } else if (S.nas && !S.stop) timer = setTimeout(poll, S.fails ? Math.min(10000, 700 * 2 ** S.fails / 2) : 2500); }
 }
 async function slow(nas) {
   const [c, s] = await Promise.allSettled([nas.config(), nas.folders()]); if (nas !== S.nas) return;
   if (c.status === 'fulfilled') S.cfg = c.value;
   if (s.status === 'fulfilled') { S.shares = s.value; const d = (S.cfg?.default_destination || '').split('/')[0], v = (s.value.find(x => x.name === d) || s.value[0])?.additional?.volume_status; if (v) S.vol = { free: +v.freespace, total: +v.totalspace }; }
-  hero();
+  hero(); const done = S.tasks.filter(t => /finished|seeding/.test(t.status)).map(t => t.id).sort().join(); if (S.doneSig !== done) { S.doneSig = done; scanTidy(true); }
 }
-function connect(nas, demo) { S.nas = nas; S.demo = demo; S.stop = false; S.tasks = []; S.hist = []; S.ready = false; S.vol = S.cfg = S.shares = null; S.fails = 0; ticks = 0; status('', 'Connecting'); render(); poll(); }
+function connect(nas, demo) { S.nas = nas; S.demo = demo; S.stop = false; S.tasks = []; S.hist = []; S.ready = false; S.vol = S.cfg = S.shares = null; S.fails = 0; ticks = 0; S.doneSig = null; TD.items = null; tidyBar(); status('', 'Connecting'); render(); poll(); }
 async function run(method, ids, done, extra) {
   if (!ids.length) return; epoch++;
   try { const bad = await S.nas.act(method, ids, extra); toast(bad.length ? (bad.length === ids.length ? (TASK[bad[0].error] || 'The NAS refused that.') : `${ids.length - bad.length} ${done}, ${bad.length} could not be changed`) : ids.length > 1 ? `${ids.length} ${done}` : done[0].toUpperCase() + done.slice(1)); if (bridge && window.webkit) native({ op: 'tap' }); return !bad.length; }
@@ -343,12 +344,12 @@ function addSheet() {
 /* settings, limits, sign-in */
 function settings() {
   $('sheetBody').onclick = null; const c = S.cfg, lim = v => +v ? speed(v * 1024) : 'No limit', p = S.nas?.p || {};
-  sheet('settings', 'Settings', `<h3>Torrent speed limits</h3><div class="menu"><button data-a="limits"><span>Download</span><small>${c ? lim(c.bt_max_download) : 'Not available'}</small></button><button data-a="limits"><span>Upload</span><small>${c ? lim(c.bt_max_upload) : 'Not available'}</small></button></div><h3>Downloads</h3><div class="menu"><button data-a="dest"><span>Default folder</span><small>${esc(c?.default_destination || 'Not set')}</small></button><button data-a="cleardone"><span>Clear finished from list</span><small>${S.tasks.filter(t => t.status === 'finished').length}</small></button></div>${moreSettings()}<h3>${S.demo ? 'Sample downloads' : 'Your NAS'}</h3>${S.demo ? `<p class="hint">These downloads are made up, so you can try everything safely.${bridge ? '' : ' Connecting to your NAS works in the iPhone app.'}</p>${bridge ? '<div class="acts"><button class="btn go" data-a="signin">Connect to my NAS</button></div>' : ''}` : `<dl class="kv"><div class="w"><dt>Address in use</dt><dd>${esc(S.nas.base || p.home)}</dd></div><div><dt>Account</dt><dd>${esc(p.user)}</dd></div><div><dt>Free space</dt><dd>${S.vol ? `${size(S.vol.free)} of ${size(S.vol.total)}` : '–'}</dd></div></dl>${/^http:/.test(S.nas.base || '') ? '<p class="hint">This connection is not encrypted. That is usually fine on your own Wi-Fi, but not over the internet.</p>' : ''}<div class="acts"><button class="btn" data-a="signin">Edit</button><button class="btn red" data-a="signout">Sign out</button></div>`}`);
+  sheet('settings', 'Settings', `<h3>Torrent speed limits</h3><div class="menu"><button data-a="limits"><span>Download</span><small>${c ? lim(c.bt_max_download) : 'Not available'}</small></button><button data-a="limits"><span>Upload</span><small>${c ? lim(c.bt_max_upload) : 'Not available'}</small></button></div><h3>Downloads</h3><div class="menu"><button data-a="dest"><span>Default folder</span><small>${esc(c?.default_destination || 'Not set')}</small></button><button data-a="cleardone"><span>Clear finished from list</span><small>${S.tasks.filter(t => t.status === 'finished').length}</small></button><button data-a="tidy"><span>Tidy up films and TV</span>${icon('info')}</button></div>${moreSettings()}<h3>${S.demo ? 'Sample downloads' : 'Your NAS'}</h3>${S.demo ? `<p class="hint">These downloads are made up, so you can try everything safely.${bridge ? '' : ' Connecting to your NAS works in the iPhone app.'}</p>${bridge ? '<div class="acts"><button class="btn go" data-a="signin">Connect to my NAS</button></div>' : ''}` : `<dl class="kv"><div class="w"><dt>Address in use</dt><dd>${esc(S.nas.base || p.home)}</dd></div><div><dt>Account</dt><dd>${esc(p.user)}</dd></div><div><dt>Free space</dt><dd>${S.vol ? `${size(S.vol.free)} of ${size(S.vol.total)}` : '–'}</dd></div></dl>${/^http:/.test(S.nas.base || '') ? '<p class="hint">This connection is not encrypted. That is usually fine on your own Wi-Fi, but not over the internet.</p>' : ''}<div class="acts"><button class="btn" data-a="signin">Edit</button><button class="btn red" data-a="signout">Sign out</button></div>`}`);
   fillMore();
   $('sheetBody').onclick = async e => {
     const sw = e.target.closest('[data-sw]')?.dataset.sw; if (sw) return flipSwitch(sw);
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; $('sheetBody').onclick = null;
-    if (a === 'limits') return limits(); if (a === 'signin') return signIn(); if (a === 'dest') return chooseFolder('Default folder', '', async d => { try { await S.nas.setConfig({ default_destination: d }); S.cfg = { ...S.cfg, default_destination: d }; toast('Default folder changed'); } catch (x) { toast(x.code === 105 ? 'Only a NAS administrator can change this.' : x.message); } settings(); }, settings);
+    if (a === 'limits') return limits(); if (a === 'tidy') { closeSheet(); return show('tidy'); } if (a === 'signin') return signIn(); if (a === 'dest') return chooseFolder('Default folder', '', async d => { try { await S.nas.setConfig({ default_destination: d }); S.cfg = { ...S.cfg, default_destination: d }; toast('Default folder changed'); } catch (x) { toast(x.code === 105 ? 'Only a NAS administrator can change this.' : x.message); } settings(); }, settings);
     if (a === 'cleardone') { const l = S.tasks.filter(t => t.status === 'finished'); if (l.length) return removeSheet(l, settings); toast('Nothing finished to clear'); return settings(); }
     if (a === 'signout') { const n = S.nas; S.nas = null; clearTimeout(timer); if (n.sid) n.send(n.base, n.apis['SYNO.API.Auth'].path, { api: 'SYNO.API.Auth', version: 1, method: 'logout', session: 'DownloadStation', _sid: n.sid }).catch(() => { }); await native({ op: 'forget' }); S.tasks = []; S.ready = false; S.hist = []; S.dl = S.ul = 0; status('', 'Not connected'); render(); signIn(); }
   };
