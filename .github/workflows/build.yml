@@ -43,4 +43,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.0 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned: sign with your own certificate."
+        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.0 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned, so sign with your own certificate."
