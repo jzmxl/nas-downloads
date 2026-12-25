@@ -28,10 +28,16 @@ final class ShareController: UIViewController {
         return nil
     }
 
+    /// A share button cannot open its own app directly, so this asks the host's application object to do it.
     private func open(_ url: URL) {
+        typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
         var next: UIResponder? = self
         while let responder = next {
-            if let app = responder as? UIApplication { return app.open(url, options: [:], completionHandler: nil) }
+            if responder is UIApplication, responder.responds(to: selector), let method = responder.method(for: selector) {
+                unsafeBitCast(method, to: Open.self)(responder, selector, url as NSURL, NSDictionary(), nil)
+                return
+            }
             next = responder.next
         }
     }
