@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NAS Downloads</title>
+<meta name="claude:search" content="A phone-sized torrent download manager for a Synology NAS running Download Station. A live speed graph sits above a detailed list of downloads that can be searched, sorted and filtered by size, date added, progress, folder and type. Dark navy with blue accents; this web copy runs on sample downloads.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="app">
+  <header class="hero">
+    <div class="top">
+      <button id="conn" class="conn"><i class="dot"></i><span id="connText">Connecting</span></button>
+      <button id="btnPauseAll" class="ico" aria-label="Pause all"></button>
+      <button id="btnSettings" class="ico" aria-label="Settings"></button>
+    </div>
+    <div class="speed"><b id="spd">0</b><span id="spdU">KB/s</span></div>
+    <p class="sub"><span id="upl"></span><span id="act"></span></p>
+    <svg id="graph" role="img" aria-label="Download and upload speed over the last few minutes"></svg>
+    <dl class="facts" id="facts"></dl>
+  </header>
+  <section class="tools">
+    <div class="find">
+      <label class="search"><span id="icSearch"></span><input id="q" type="search" placeholder="Search downloads" aria-label="Search downloads" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button id="btnFilter" class="ico box" aria-label="Filters"></button>
+      <button id="btnSort" class="ico box" aria-label="Sort"></button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="pills" id="pills"></div>
+    <div class="count"><span id="count" aria-live="polite"></span><button id="btnSelect">Select</button></div>
+  </section>
+  <section id="list" class="list"></section>
+  <section id="empty" class="empty" hidden></section>
+</main>
+<button id="fab" class="fab" aria-label="Add download"></button>
+<div id="bulk" class="bulk" hidden></div>
+<div id="shade" class="shade" hidden></div>
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheetHead"><button id="sheetBack" class="ico" aria-label="Back" hidden></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="ico" aria-label="Close"></button></div>
+  <div id="sheetBody"></div>
+</section>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

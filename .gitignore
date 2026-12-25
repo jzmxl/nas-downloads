@@ -1,0 +1,6 @@
+test/shots/
+ios/*.xcodeproj
+ios/Info.plist
+ios/build
+ios/sim
+out
