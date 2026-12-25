@@ -42,18 +42,24 @@
         if (/downloading|seeding/.test(t.status)) { t.ul = Math.round(t.uprate * wave); t.up += t.ul * dt; }
       }
     }
+    const fname = (t, i) => t.files === 1 ? t.title : i === 0 ? 'readme.txt' : `${i % 3 ? 'data' : 'data/extras'}/part-${String(i).padStart(3, '0')}.${i % 4 ? 'dat' : 'pdf'}`;
+    const fpri = (t, i) => ((t.fp ||= {})[i] ||= { priority: 'normal', wanted: true }), trk = t => t.trackers ||= [{ url: 'https://tracker.example.org/announce', status: 'Success', update_timer: 1200, seeds: t.seeds * 4, peers: t.leech * 5 }, { url: 'udp://tracker.example.net:1337', status: 'Timed out', update_timer: 300, seeds: -1, peers: -1 }];
+    const sched = { enable_schedule: false, schedule: '1'.repeat(168), download_rate: 0, upload_rate: 0, max_tasks: 5, max_tasks_limit: 80, order: 'request' };
+    const feeds = [{ id: 1, title: 'Linux releases', url: 'https://example.org/linux.rss', last_update: t0 - 1800 }, { id: 2, title: 'Public domain films', url: 'https://example.net/films.xml', last_update: t0 - 7200 }], rules = [{ id: 1, feed_id: 1, name: 'ubuntu', match: 'ubuntu', not_match: 'beta', destination: 'downloads/iso' }]; let fid = 2;
+    const items = f => ['Ubuntu 26.04.1 desktop', 'Debian 13.2 netinst', 'Fedora 43 Workstation', 'Linux Mint 22.3 Cinnamon', 'Arch Linux December 2026', 'openSUSE Leap 16'].map((x, i) => ({ id: f * 100 + i, title: f === 2 ? ['Night train (1927)', 'The harbour (1925)', 'City symphony (1926)', 'A walk in the park (1922)', 'Snow fields (1924)', 'The bakers (1921)'][i] : x, date: t0 - i * 90000 - 3600, size: (i + 1) * 7e8, url: `https://example.org/${f}/${i}.torrent`, is_new: i < 2 }));
+    const searches = {};
     const view = (t, add) => {
       const o = { id: t.id, type: t.type, username: 'demo', title: t.title, size: t.size, status: t.status, status_extra: t.err ? { error_detail: t.err } : null, additional: {} }, a = o.additional;
       if (add.includes('detail')) a.detail = { destination: t.dest, uri: t.type === 'bt' ? 'magnet:?xt=urn:btih:' + t.id.padEnd(40, '0').replace(/[^0-9a-f]/g, 'a') : 'https://example.org/' + t.title, create_time: t.created, started_time: t.created + 8, completed_time: t.done, priority: 'auto', total_peers: t.total, connected_peers: t.seeds + t.leech, connected_seeders: t.seeds, connected_leechers: t.leech, seedelapsed: t.done ? 7200 : 0, total_pieces: 2048, unzip_password: '' };
       if (add.includes('transfer')) a.transfer = { size_downloaded: Math.round(t.got), size_uploaded: Math.round(t.up), speed_download: t.dl, speed_upload: t.ul, downloaded_pieces: Math.round(2048 * t.got / (t.size || 1)) };
-      if (add.includes('file')) a.file = Array.from({ length: t.files }, (_, i) => ({ index: i, filename: t.files === 1 ? t.title : `part-${String(i + 1).padStart(3, '0')}.dat`, size: Math.round(t.size / t.files), size_downloaded: Math.round(Math.max(0, Math.min(t.size / t.files, t.got - i * t.size / t.files))), priority: 'normal', wanted: true }));
-      if (add.includes('tracker')) a.tracker = t.type === 'bt' ? [{ url: 'https://tracker.example.org/announce', status: 'Success', update_timer: 1200, seeds: t.seeds * 4, peers: t.leech * 5 }, { url: 'udp://tracker.example.net:1337', status: 'Timed out', update_timer: 300, seeds: -1, peers: -1 }] : [];
+      if (add.includes('file')) a.file = Array.from({ length: t.files }, (_, i) => ({ index: i, filename: fname(t, i), size: Math.round(t.size / t.files), size_downloaded: Math.round(Math.max(0, Math.min(t.size / t.files, t.got - i * t.size / t.files))), ...fpri(t, i) }));
+      if (add.includes('tracker')) a.tracker = t.type === 'bt' ? trk(t).slice() : [];
       if (add.includes('peer')) a.peer = Array.from({ length: Math.min(8, t.seeds + t.leech) }, (_, i) => ({ address: `203.0.113.${i + 10}`, agent: ['qBittorrent 5.1', 'Transmission 4.1', 'Deluge 2.2'][i % 3], progress: i < t.seeds ? 1 : .4, speed_download: Math.round(t.dl / 8), speed_upload: Math.round(t.ul / 8) }));
       return o;
     };
     const fail = c => ({ success: false, error: { code: c } }), ok = data => ({ success: true, ...(data === undefined ? {} : { data }) });
     const V = (path, maxVersion) => ({ path, minVersion: 1, maxVersion });
-    const apis = { 'SYNO.API.Auth': V('entry.cgi', 7), 'SYNO.DownloadStation.Info': V('DownloadStation/info.cgi', 2), 'SYNO.DownloadStation.Task': V('DownloadStation/task.cgi', 3), 'SYNO.DownloadStation.Statistic': V('DownloadStation/statistic.cgi', 1), 'SYNO.DownloadStation2.Task': V('entry.cgi', 2), 'SYNO.FileStation.List': V('entry.cgi', 2) };
+    const apis = { 'SYNO.API.Auth': V('entry.cgi', 7), 'SYNO.DownloadStation.Info': V('DownloadStation/info.cgi', 2), 'SYNO.DownloadStation.Task': V('DownloadStation/task.cgi', 3), 'SYNO.DownloadStation.Statistic': V('DownloadStation/statistic.cgi', 1), 'SYNO.DownloadStation2.Task': V('entry.cgi', 2), 'SYNO.FileStation.List': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.File': V('entry.cgi', 2), 'SYNO.DownloadStation2.Task.BT.Tracker': V('entry.cgi', 2), 'SYNO.DownloadStation2.BTSearch': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Feed': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Item': V('entry.cgi', 1), 'SYNO.DownloadStation2.RSS.Filter': V('entry.cgi', 1), 'SYNO.DownloadStation2.Settings.Scheduler': V('entry.cgi', 1), 'SYNO.DSM.Info': V('entry.cgi', 2) };
     const folders = { '/downloads': ['iso', 'apps', 'maps', 'reference'], '/video': ['archive', 'films'], '/video/archive': ['old'], '/photo': [] };
     const hasFolder = d => { const p = '/' + d, i = p.lastIndexOf('/'); return p in folders || (folders[p.slice(0, i)] || []).includes(p.slice(i + 1)); };
     return {
@@ -87,6 +93,22 @@
           if (m === 'list_share') return ok({ offset: 0, total: 3, shares: ['downloads', 'video', 'photo'].map(name => ({ name, path: '/' + name, isdir: true, additional: { volume_status: { freespace: 3.21e12, totalspace: 7.98e12, readonly: false } } })) });
           return ok({ offset: 0, files: (folders[p.folder_path] || []).map(name => ({ name, path: p.folder_path + '/' + name, isdir: true })) });
         }
+        const P = k => { try { return JSON.parse(p[k]); } catch { return undefined; } };
+        if (api === 'SYNO.DSM.Info') return ok({ model: 'DS923+', ram: 4096, temperature: 41, uptime: 1908000, version_string: 'DSM 7.3-81180' });
+        if (api.endsWith('Scheduler')) { if (m === 'get') return ok({ ...sched }); if ('max_tasks' in p) sched.max_tasks = +p.max_tasks; if ('enable_schedule' in p) sched.enable_schedule = p.enable_schedule === 'true'; return ok(); }
+        if (api.includes('Task.BT.')) {
+          const t = tasks.find(x => x.id === P('task_id')); if (!t) return fail(404); if (+p.version !== 2) return fail(104);
+          if (api.endsWith('File')) { if (m === 'list') return ok({ total: t.files, items: view(t, ['file']).additional.file.map(({ filename, ...f }) => ({ ...f, name: filename })) }); const ix = P('index'); if (!Array.isArray(ix) || ('wanted' in p) === ('priority' in p)) return fail(101); for (const i of ix) 'wanted' in p ? fpri(t, i).wanted = p.wanted === 'true' : fpri(t, i).priority = P('priority'); return ok(); }
+          const l = P('tracker'); if (!Array.isArray(l)) return fail(101); if (m === 'add') for (const url of l) trk(t).push({ url, status: 'Waiting', update_timer: 0, seeds: -1, peers: -1 }); else t.trackers = trk(t).filter(x => !l.includes(x.url)); return ok();
+        }
+        if (api.endsWith('BTSearch')) {
+          if (m === 'start') { const id = 's' + (++n), k = P('keyword'); if (!k) return fail(101); searches[id] = { at: Date.now(), k }; return ok({ id }); } const s = searches[P('id')]; if (!s) return fail(101); if (m === 'stop') { delete searches[P('id')]; return ok(); }
+          const all = /zzz/.test(s.k) ? [] : Array.from({ length: 24 }, (_, i) => ({ title: `${s.k} ${['desktop amd64 iso', 'server arm64 iso', 'netinst iso', 'source tree', 'user guide pdf', 'live image'][i % 6]} ${26 - Math.floor(i / 6)}.04`, size: String(Math.round((i * 7 % 23 + 1) * 2.7e8)), date: new Date((t0 - i * 200000) * 1000).toISOString().slice(0, 19).replace('T', ' '), seeds: (i * 37) % 211, peers: (i * 13) % 40, provider: ['Example Tracker', 'Open Library'][i % 2], category: i % 6 === 4 ? 'Books' : 'Software', dlurl: 'magnet:?xt=urn:btih:' + String(i).padStart(40, 'a') + '&dn=' + encodeURIComponent(s.k + ' ' + i), page: 'https://example.org/' + i })), age = Date.now() - s.at;
+          return ok({ is_running: age < 2500, total: all.length, results: age < 1200 ? all.slice(0, 6) : all });
+        }
+        if (api.endsWith('RSS.Feed')) { if (m === 'list') return ok({ total: feeds.length, items: feeds.map(f => ({ ...f })) }); if (m === 'add') { const url = P('url'); if (!url) return fail(101); feeds.push({ id: ++fid, title: new URL(url).hostname, url, last_update: now() }); return ok({ id: fid }); } if (m === 'delete') { for (const i of P('id')) feeds.splice(feeds.findIndex(f => f.id === i), 1); return ok(); } for (const f of feeds) f.last_update = now(); return ok(); }
+        if (api.endsWith('RSS.Item')) return ok({ total: 6, items: items(+p.feed_id) });
+        if (api.endsWith('RSS.Filter')) { if (m === 'list') return ok({ items: rules.filter(r => r.feed_id === +p.feed_id) }); if (m === 'delete') { rules.splice(rules.findIndex(r => r.id === +p.id), 1); return ok(); } rules.push({ id: ++n, feed_id: +p.feed_id, name: P('name'), match: P('match'), not_match: P('not_match'), destination: P('destination') }); return ok(); }
         const add = String(p.additional || '').split(',');
         if (m === 'list') return ok({ total: tasks.length, offset: 0, tasks: tasks.map(t => view(t, add)) });
         if (m === 'getinfo') { const x = pick(); return x.every(Boolean) ? ok({ tasks: x.map(t => view(t, add)) }) : fail(404); }

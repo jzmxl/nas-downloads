@@ -2,6 +2,7 @@ import Foundation
 import Security
 
 /// Saved on this iPhone only: never synced to iCloud or restored to another device.
+/// Readable while the phone is locked (once unlocked since restart) so finish alerts can check the NAS.
 enum Keychain {
     private static func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "NASDownloads", kSecAttrAccount as String: key]
@@ -21,7 +22,7 @@ enum Keychain {
         SecItemDelete(query(key) as CFDictionary)
         var item = query(key)
         item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 

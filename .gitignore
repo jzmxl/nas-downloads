@@ -4,3 +4,5 @@ ios/Info.plist
 ios/build
 ios/sim
 out
+ios/Extras/Info.plist
+ios/Share/Info.plist

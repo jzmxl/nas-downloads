@@ -25,7 +25,7 @@ class ApiError extends Error { constructor(msg, code, extra) { super(msg); this.
 const COMMON = { 100: 'The NAS reported an unknown error.', 102: 'Download Station does not seem to be installed or running on this NAS.', 103: 'This NAS does not support that action.', 104: 'This NAS needs a newer Download Station for that.', 105: 'Your NAS account is not allowed to do that.', 119: 'Your sign-in has expired.' };
 const AUTH = { 400: 'That username or password is not right.', 401: 'This NAS account is turned off.', 402: 'This account is not allowed to use Download Station.', 403: 'Enter your 2-step code.', 404: 'That 2-step code did not work. Try the next one.', 406: 'Your NAS requires 2-step sign-in. Set it up in DSM first.', 407: 'The NAS has blocked this connection after too many failed tries.', 408: 'Your NAS password has expired. Change it in DSM.', 409: 'Your NAS password has expired. Change it in DSM.', 410: 'Your NAS password must be changed in DSM first.' };
 const TASK = { 400: 'The torrent file could not be uploaded.', 401: 'Download Station has reached its maximum number of downloads.', 402: 'You do not have permission to save to that folder.', 403: 'That folder does not exist on the NAS.', 404: 'That download no longer exists.', 405: 'That cannot be done to a download in this state.', 406: 'No default folder is set in Download Station. Choose a folder.', 407: 'The folder could not be changed.', 408: 'The file was not found on the NAS.' };
-const NEED = ['SYNO.API.Auth', 'SYNO.DownloadStation.Info', 'SYNO.DownloadStation.Task', 'SYNO.DownloadStation.Statistic', 'SYNO.DownloadStation2.Task', 'SYNO.FileStation.List'];
+const NEED = ['SYNO.API.Auth', 'SYNO.DownloadStation.Info', 'SYNO.DownloadStation.Task', 'SYNO.DownloadStation.Statistic', 'SYNO.DownloadStation2.Task', 'SYNO.FileStation.List', F2, T2, B2, R2 + 'Feed', R2 + 'Item', R2 + 'Filter', SC, DI];
 
 class Nas {
   constructor(profile, demo) { this.p = profile; this.demo = demo; }
@@ -207,7 +207,7 @@ async function poll() {
   busy = true; const nas = S.nas, mine = epoch;
   try {
     const [tasks, st] = await Promise.all([nas.tasks(), nas.stats().catch(() => null)]); if (nas !== S.nas) return;
-    if (mine === epoch) S.tasks = tasks.map(norm);
+    if (mine === epoch) { const was = S.tasks, now = tasks.map(norm); S.tasks = now; if (S.ready) watchFinish(was, now); }
     S.dl = st ? +st.speed_download || 0 : S.tasks.reduce((a, t) => a + t.dl, 0); S.ul = st ? +st.speed_upload || 0 : S.tasks.reduce((a, t) => a + t.ul, 0);
     S.hist.push([S.dl, S.ul]); if (S.hist.length > 60) S.hist.shift(); S.fails = 0; S.ready = true;
     if (S.picked) for (const id of S.picked) if (!S.tasks.some(t => t.id === id)) S.picked.delete(id);
@@ -239,14 +239,14 @@ function renderBulk() {
   const sig = n + '|' + all; if (b.dataset.sig === sig) return; b.dataset.sig = sig;
   b.innerHTML = `<button data-a="all">${icon('check')}${all && n ? 'Clear' : 'All'}</button><button data-a="resume">${icon('play')}Resume</button><button data-a="pause">${icon('pause')}Pause</button><button data-a="move">${icon('folder')}Move</button><button data-a="delete" class="red">${icon('trash')}Remove ${n || ''}</button>`;
 }
-function selecting(on, id) { S.picked = on ? new Set(id ? [id] : []) : null; $('bulk').hidden = !on; $('bulk').dataset.sig = ''; $('fab').hidden = on; render(); }
+function selecting(on, id) { S.picked = on ? new Set(id ? [id] : []) : null; $('bulk').hidden = !on; $('bulk').dataset.sig = ''; $('fab').hidden = on || S.view !== 'home'; $('tabbar').hidden = on; render(); }
 
 /* ---------- sheets ---------- */
 let lastFocus, backTo;
 function sheet(name, title, html, back) {
-  if (!S.sheet) lastFocus = document.activeElement; S.sheet = name; backTo = back; $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.toggle('in', $('sheet').hidden); $('sheetBack').hidden = !back; $('sheet').hidden = $('shade').hidden = false; $('sheet').scrollTop = 0; $('sheetClose').hidden = name === 'signin' && !S.nas; document.body.style.overflow = 'hidden'; $('sheetClose').focus({ preventScroll: true });
+  if (!S.sheet) lastFocus = document.activeElement; S.sheet = name; backTo = back; $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.toggle('in', $('sheet').hidden); $('sheetBack').hidden = !back; $('sheet').hidden = $('shade').hidden = false; $('sheet').scrollTop = 0; $('sheetClose').hidden = name === 'signin' && !S.nas; document.body.style.overflow = matchMedia('(min-width:1000px)').matches ? '' : 'hidden'; document.body.classList.add('panel'); $('sheetClose').focus({ preventScroll: true });
 }
-function closeSheet() { if (S.sheet === 'signin' && !S.nas) return; S.sheet = S.open = null; $('sheet').hidden = $('shade').hidden = true; $('sheetBody').innerHTML = ''; document.body.style.overflow = ''; try { lastFocus?.focus({ preventScroll: true }); } catch { } }
+function closeSheet() { if (S.sheet === 'signin' && !S.nas) return; S.sheet = S.open = null; $('sheet').hidden = $('shade').hidden = true; $('sheetBody').innerHTML = ''; document.body.style.overflow = ''; document.body.classList.remove('panel'); try { lastFocus?.focus({ preventScroll: true }); } catch { } }
 const opts = (key, list, val) => `<div class="opts" data-key="${key}">${list.map(([v, n]) => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${v === val}">${esc(n)}</button>`).join('')}</div>`;
 const onOpts = fn => $('sheetBody').querySelectorAll('.opts').forEach(o => o.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) fn(o.dataset.key, b.dataset.v, o); }));
 
@@ -271,23 +271,23 @@ function sortSheet() {
 }
 
 /* one download */
-async function detail(refresh, id) {
-  if (!refresh) { S.open = { id, tab: 'info', raw: null }; } const o = S.open; if (!o) return; const t0 = S.tasks.find(t => t.id === o.id); if (refresh && !t0) { closeSheet(); return toast('That download was removed'); }
+async function detail(refresh, id, tab = 'info') {
+  if (!refresh) { S.open = { id, tab, raw: null }; } const o = S.open; if (!o) return; const t0 = S.tasks.find(t => t.id === o.id); if (refresh && !t0) { closeSheet(); return toast('That download was removed'); }
   if (!refresh) { sheet('detail', t0.title, ''); drawDetail(t0); }
-  try { const raw = await S.nas.task(o.id); if (S.open !== o || S.sheet !== 'detail') return; o.raw = raw; if (!S.touching) drawDetail(norm(raw)); } catch (e) { if (!refresh) toast(e.message); }
+  try { const raw = await S.nas.task(o.id); if (S.open !== o || S.sheet !== 'detail') return; o.raw = raw; if (o.tab === 'files' && isBT(norm(raw)) && S.nas.apis?.[F2]) try { o.files = await X.files(o.id); } catch { } if (S.open !== o || S.sheet !== 'detail') return; if (!S.touching) drawDetail(norm(raw)); } catch (e) { if (!refresh) toast(e.message); }
 }
 function drawDetail(t) {
-  const o = S.open, a = o.raw?.additional || {}, d = a.detail || {}, bt = isBT(t), files = a.file || [], tr = a.tracker || [], pe = a.peer || [];
+  const o = S.open, a = o.raw?.additional || {}, d = a.detail || {}, bt = isBT(t), files = a.file || [], pe = a.peer || [];
   const kv = [['Size', size(t.size)], ['Downloaded', size(t.got)], ['Left', size(Math.max(0, t.size - t.got))], ['Time left', span(t.eta)], ['Download speed', speed(t.dl)], ['Upload speed', speed(t.ul)], ['Uploaded', size(t.up)], ...(bt ? [['Ratio', t.ratio.toFixed(2)], ['Seeds connected', t.seeds], ['Peers connected', t.leech], ['Peers known', t.peers || '–'], ['Time seeding', d.seedelapsed > 0 ? span(d.seedelapsed) : '–'], ['Pieces', d.total_pieces > 0 ? `${a.transfer?.downloaded_pieces ?? 0} of ${d.total_pieces}` : '–']] : []), ['Type', typeName(t.type)], ['Added', when(t.added, true)], ['Started', when(+d.started_time, true)], ['Finished', when(t.done, true)], ['Added by', t.raw.username || '–'], ['Folder', t.folder || '–', 1]];
   const row = (h, s) => `<div class="item"><p>${h}</p><p class="hint">${s}</p></div>`, wait = o.raw ? '<p class="hint">Nothing to show.</p>' : '<p class="hint">Loading</p>';
-  const body = { info: () => `<dl class="kv">${kv.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${t.uri ? `<button class="btn" style="margin-top:16px;width:100%" data-a="copy">Copy original link</button>` : ''}`, files: () => files.slice(0, 500).map(f => row(esc(f.filename), `${size(f.size)}, ${f.size ? Math.floor(Math.min(1, (t.pct === 1 && f.wanted !== false ? f.size : f.size_downloaded) / f.size) * 100) : 100}%${f.wanted === false ? ', skipped' : ''}${f.priority && f.priority !== 'normal' ? ', ' + esc(f.priority) + ' priority' : ''}`)).join('') + (files.length > 500 ? `<p class="hint">Showing 500 of ${files.length} files.</p>` : '') || wait, peers: () => pe.map(p => row(esc(p.address) + ' <span style="color:var(--mut)">' + esc(p.agent) + '</span>', `${Math.round((+p.progress || 0) * 100)}% complete, ↓ ${speed(p.speed_download)}, ↑ ${speed(p.speed_upload)}`)).join('') || wait, trackers: () => tr.map(x => row(esc(x.url), `${esc(x.status || 'No status')}${x.seeds >= 0 ? `, ${+x.seeds} seeds` : ''}${x.peers >= 0 ? `, ${+x.peers} peers` : ''}`)).join('') || wait }[o.tab]();
+  const body = { info: () => `<dl class="kv">${kv.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${t.uri ? `<button class="btn" style="margin-top:16px;width:100%" data-a="copy">Copy original link</button>` : ''}`, files: () => filesTab(o, t), peers: () => pe.map(p => row(esc(p.address) + ' <span style="color:var(--mut)">' + esc(p.agent) + '</span>', `${Math.round((+p.progress || 0) * 100)}% complete, ↓ ${speed(p.speed_download)}, ↑ ${speed(p.speed_upload)}`)).join('') || wait, trackers: () => trackersTab(o) }[o.tab]();
   const act = can.resume(t) ? ['resume', t.status === 'error' ? 'retry' : 'play', t.status === 'error' ? 'Try again' : 'Resume'] : can.pause(t) ? ['pause', 'pause', 'Pause'] : null;
   $('sheetTitle').textContent = t.title; $('sheetBody').style.setProperty('--c', tint(t));
   const html = `<div class="big"><b>${t.pct === 1 ? 100 : Math.floor(t.pct * 100)}%</b><span>${esc(label(t))}</span></div><span class="bar"><i style="width:${(t.pct * 100).toFixed(1)}%"></i></span><div class="acts">${act ? `<button class="btn go" data-a="${act[0]}">${icon(act[1])}${act[2]}</button>` : ''}<button class="btn" data-a="move">${icon('folder')}Move</button><button class="btn red" data-a="delete">${icon('trash')}Remove</button></div>
   <div class="tabs">${[['info', 'Specs'], ['files', files.length ? `Files ${files.length}` : 'Files'], ...(bt ? [['peers', 'Peers'], ['trackers', 'Trackers']] : [])].map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === o.tab}">${n}</button>`).join('')}</div>${body}`;
   if (o.html !== html) { o.html = html; const foc = document.activeElement?.dataset; const k = foc && (foc.t ? `[data-t="${foc.t}"]` : foc.a ? `[data-a="${foc.a}"]` : ''); $('sheetBody').innerHTML = html; if (k) $('sheetBody').querySelector(k)?.focus({ preventScroll: true }); }
   $('sheetBody').onclick = e => {
-    if (S.sheet !== 'detail') return; const tab = e.target.closest('[data-t]'), b = e.target.closest('[data-a]'); if (tab) { o.tab = tab.dataset.t; return drawDetail(o.raw ? norm(o.raw) : t); } if (!b) return;
+    if (S.sheet !== 'detail' || detailTap(e, t)) return; const tab = e.target.closest('[data-t]'), b = e.target.closest('[data-a]'); if (tab) { o.tab = tab.dataset.t; drawDetail(o.raw ? norm(o.raw) : t); if (o.tab === 'files' && !o.files) detail(true); return; } if (!b) return;
     const k = b.dataset.a; if (k === 'pause') run('pause', [t.id], 'paused'); if (k === 'resume') run('resume', [t.id], 'resumed'); if (k === 'delete') removeSheet([t], () => detail(false, t.id)); if (k === 'move') move([t.id], () => detail(false, t.id)); if (k === 'copy') copy(t.uri);
   };
 }
@@ -343,8 +343,10 @@ function addSheet() {
 /* settings, limits, sign-in */
 function settings() {
   $('sheetBody').onclick = null; const c = S.cfg, lim = v => +v ? speed(v * 1024) : 'No limit', p = S.nas?.p || {};
-  sheet('settings', 'Settings', `<h3>Torrent speed limits</h3><div class="menu"><button data-a="limits"><span>Download</span><small>${c ? lim(c.bt_max_download) : 'Not available'}</small></button><button data-a="limits"><span>Upload</span><small>${c ? lim(c.bt_max_upload) : 'Not available'}</small></button></div><h3>Downloads</h3><div class="menu"><button data-a="dest"><span>Default folder</span><small>${esc(c?.default_destination || 'Not set')}</small></button><button data-a="cleardone"><span>Clear finished from list</span><small>${S.tasks.filter(t => t.status === 'finished').length}</small></button></div><h3>${S.demo ? 'Sample downloads' : 'Your NAS'}</h3>${S.demo ? `<p class="hint">These downloads are made up, so you can try everything safely.${bridge ? '' : ' Connecting to your NAS works in the iPhone app.'}</p>${bridge ? '<div class="acts"><button class="btn go" data-a="signin">Connect to my NAS</button></div>' : ''}` : `<dl class="kv"><div class="w"><dt>Address in use</dt><dd>${esc(S.nas.base || p.home)}</dd></div><div><dt>Account</dt><dd>${esc(p.user)}</dd></div><div><dt>Free space</dt><dd>${S.vol ? `${size(S.vol.free)} of ${size(S.vol.total)}` : '–'}</dd></div></dl>${/^http:/.test(S.nas.base || '') ? '<p class="hint">This connection is not encrypted. That is usually fine on your own Wi-Fi, but not over the internet.</p>' : ''}<div class="acts"><button class="btn" data-a="signin">Edit</button><button class="btn red" data-a="signout">Sign out</button></div>`}`);
+  sheet('settings', 'Settings', `<h3>Torrent speed limits</h3><div class="menu"><button data-a="limits"><span>Download</span><small>${c ? lim(c.bt_max_download) : 'Not available'}</small></button><button data-a="limits"><span>Upload</span><small>${c ? lim(c.bt_max_upload) : 'Not available'}</small></button></div><h3>Downloads</h3><div class="menu"><button data-a="dest"><span>Default folder</span><small>${esc(c?.default_destination || 'Not set')}</small></button><button data-a="cleardone"><span>Clear finished from list</span><small>${S.tasks.filter(t => t.status === 'finished').length}</small></button></div>${moreSettings()}<h3>${S.demo ? 'Sample downloads' : 'Your NAS'}</h3>${S.demo ? `<p class="hint">These downloads are made up, so you can try everything safely.${bridge ? '' : ' Connecting to your NAS works in the iPhone app.'}</p>${bridge ? '<div class="acts"><button class="btn go" data-a="signin">Connect to my NAS</button></div>' : ''}` : `<dl class="kv"><div class="w"><dt>Address in use</dt><dd>${esc(S.nas.base || p.home)}</dd></div><div><dt>Account</dt><dd>${esc(p.user)}</dd></div><div><dt>Free space</dt><dd>${S.vol ? `${size(S.vol.free)} of ${size(S.vol.total)}` : '–'}</dd></div></dl>${/^http:/.test(S.nas.base || '') ? '<p class="hint">This connection is not encrypted. That is usually fine on your own Wi-Fi, but not over the internet.</p>' : ''}<div class="acts"><button class="btn" data-a="signin">Edit</button><button class="btn red" data-a="signout">Sign out</button></div>`}`);
+  fillMore();
   $('sheetBody').onclick = async e => {
+    const sw = e.target.closest('[data-sw]')?.dataset.sw; if (sw) return flipSwitch(sw);
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; $('sheetBody').onclick = null;
     if (a === 'limits') return limits(); if (a === 'signin') return signIn(); if (a === 'dest') return chooseFolder('Default folder', '', async d => { try { await S.nas.setConfig({ default_destination: d }); S.cfg = { ...S.cfg, default_destination: d }; toast('Default folder changed'); } catch (x) { toast(x.code === 105 ? 'Only a NAS administrator can change this.' : x.message); } settings(); }, settings);
     if (a === 'cleardone') { const l = S.tasks.filter(t => t.status === 'finished'); if (l.length) return removeSheet(l, settings); toast('Nothing finished to clear'); return settings(); }
@@ -362,19 +364,20 @@ function limits() {
 }
 function signIn(problem) {
   $('sheetBody').onclick = null; const p = S.nas && !S.demo ? S.nas.p : {};
-  sheet('signin', 'Connect to your NAS', `<form id="sf"><label class="f">Home address<input id="sHome" value="${esc(p.home)}" placeholder="192.168.1.20" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label><label class="f">Away address, optional<input id="sAway" value="${esc(p.away)}" placeholder="nas.example.com or Tailscale address" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label><label class="f">DSM username<input id="sUser" value="${esc(p.user)}" autocapitalize="off" autocorrect="off" autocomplete="username"></label><label class="f">DSM password<input id="sPass" type="password" value="${esc(p.pass)}" autocomplete="current-password"></label><label class="f" id="sOtpBox" hidden>2-step code<input id="sOtp" inputmode="numeric" autocomplete="one-time-code"></label><div id="sCert"></div><p class="err" id="sErr" role="alert"></p><div class="acts foot"><button class="btn go" id="sGo" type="submit">Connect</button></div></form><p class="hint">Your sign-in is saved only in this iPhone’s Keychain.</p>${S.nas ? '' : '<div class="acts"><button class="btn" id="sDemo">Try with sample downloads</button></div>'}`);
-  const show = (e, trust) => {
+  sheet('signin', 'Connect to your NAS', `<form id="sf"><label class="f">Home address<input id="sHome" value="${esc(p.home)}" placeholder="192.168.1.20" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label>${isApp() ? '<div class="acts"><button class="btn" type="button" id="sScan">Find my NAS on this Wi-Fi</button></div><div id="sFound"></div>' : ''}<label class="f" style="margin-top:12px">Away address, optional<input id="sAway" value="${esc(p.away)}" placeholder="nas.example.com or Tailscale address" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label><label class="f">DSM username<input id="sUser" value="${esc(p.user)}" autocapitalize="off" autocorrect="off" autocomplete="username"></label><label class="f">DSM password<input id="sPass" type="password" value="${esc(p.pass)}" autocomplete="current-password"></label><label class="f" id="sOtpBox" hidden>2-step code<input id="sOtp" inputmode="numeric" autocomplete="one-time-code"></label><div id="sCert"></div><p class="err" id="sErr" role="alert"></p><div class="acts foot"><button class="btn go" id="sGo" type="submit">Connect</button></div></form><p class="hint">Your sign-in is saved only in this iPhone’s Keychain.</p>${S.nas ? '' : '<div class="acts"><button class="btn" id="sDemo">Try with sample downloads</button></div>'}`);
+  const fail = e => {
     $('sErr').textContent = e.code === 'cert' ? '' : e.message; if (e.code === 403 || e.code === 404) { $('sOtpBox').hidden = false; $('sOtp').value = ''; $('sOtp').focus(); }
     $('sCert').innerHTML = e.code === 'cert' ? `<h3>${e.changed ? 'The NAS certificate has changed' : 'Is this your NAS?'}</h3><p class="hint">${e.changed ? `${esc(e.host)} is showing a different security certificate from the one you trusted. That is normal if you renewed it. If you did not, stop here.` : `${esc(e.host)} uses a security certificate that Apple cannot check. That is normal for a NAS on your own network.`}</p><p class="fp">${esc(e.fingerprint)}</p><div class="acts"><button type="button" class="btn" id="sTrust">Trust this certificate</button></div>` : '';
     if ($('sTrust')) $('sTrust').onclick = async () => { await native({ op: 'trust', host: e.host, fingerprint: e.fingerprint }); $('sCert').innerHTML = ''; $('sf').requestSubmit(); };
   };
-  if (problem) show(problem);
+  if (problem) fail(problem);
+  if ($('sScan')) $('sScan').onclick = scan;
   if ($('sDemo')) $('sDemo').onclick = () => { startDemo(); closeSheet(); };
   $('sf').onsubmit = async ev => {
     ev.preventDefault(); const v = id => $(id).value.trim(), go = $('sGo'), err = m => { $('sErr').textContent = m; }; if (!v('sHome') && !v('sAway')) return err('Enter your NAS address.'); if (!v('sUser') || !$('sPass').value) return err('Enter your DSM username and password.');
     const np = { home: v('sHome'), away: v('sAway'), user: v('sUser'), pass: $('sPass').value, device: p.user === v('sUser') ? p.device : '' }, nas = new Nas(np); go.disabled = true; go.textContent = 'Connecting'; err('');
     try { await nas.login(v('sOtp')); await native({ op: 'save', value: JSON.stringify(np) }); connect(nas, false); closeSheet(); if (draft.pending) { draft.pending = false; addSheet(); } }
-    catch (e) { show(e); } finally { go.disabled = false; go.textContent = 'Connect'; }
+    catch (e) { fail(e); } finally { go.disabled = false; go.textContent = 'Connect'; }
   };
 }
 function startDemo() { connect(new Nas({}, window.makeNas()), true); }
@@ -402,10 +405,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') S.sheet ? cl
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.nas && !S.stop) poll(); }); const ro = new ResizeObserver(drawGraph); ro.observe($('graph'));
 
 /* links and torrent files opened from other apps */
-window.receive = m => { if (m.link) draft.text = (draft.text.trim() ? draft.text.trim() + '\n' : '') + m.link; if (m.file) draft.files.push(m.file); if (S.nas) addSheet(); else draft.pending = true; };
+window.receive = m => { if (m.page) { S.page = m.page; return drawWeb(); } if (m.site) return saveSite(m.site); if (S.view !== 'home') S.view === 'web' || show('home'); if (m.link) draft.text = (draft.text.trim() ? draft.text.trim() + '\n' : '') + m.link; if (m.file) draft.files.push(m.file); if (S.nas) addSheet(); else draft.pending = true; };
+wireMore();
 (async () => {
   if (!bridge) return startDemo();
-  const r = await native({ op: 'load' }); let p; try { p = JSON.parse(r.value); } catch { }
-  if (p) { connect(new Nas(p), false); if (draft.pending) { draft.pending = false; addSheet(); } } else { status('', 'Not connected'); render(); signIn(); if (r.demo) { startDemo(); closeSheet(); } }
+  const r = await native({ op: 'load' }); S.live = r.live; let p; try { p = JSON.parse(r.value); } catch { }
+  if (p) { connect(new Nas(p), false); if (draft.pending) { draft.pending = false; addSheet(); } } else { status('', 'Not connected'); render(); signIn(); if (r.demo) { startDemo(); closeSheet(); if (r.view) show(r.view); if (r.page) browse(r.page); } }
   native({ op: 'ready' });
 })();

@@ -21,19 +21,26 @@ jobs:
         run: |
           mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/NASDownloads.app out/Payload/
           test -f out/Payload/NASDownloads.app/web/index.html
-          cd out && zip -qry NASDownloads.ipa Payload && unzip -tq NASDownloads.ipa
+          test -d out/Payload/NASDownloads.app/PlugIns/Extras.appex && test -d out/Payload/NASDownloads.app/PlugIns/Share.appex
+          cd out && zip -qry NASDownloads-Extras.ipa Payload && rm -r Payload/NASDownloads.app/PlugIns && zip -qry NASDownloads.ipa Payload && unzip -tq NASDownloads.ipa && unzip -tq NASDownloads-Extras.ipa
       - name: Open it in a simulator and take a picture
         run: |
           cd ios && xcodebuild -project NASDownloads.xcodeproj -scheme NASDownloads -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build | tail -5
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name']][-1])")
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name'] and ('Pro' in d['name'] or 'Plus' in d['name'])][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" sim/Build/Products/Debug-iphonesimulator/NASDownloads.app
           xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo && sleep 25
           xcrun simctl io "$ID" screenshot ../out/simulator.png
+          for v in search feeds; do xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view $v; sleep 8; xcrun simctl io "$ID" screenshot ../out/$v.png; done
+          xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view web -page https://example.com; sleep 15
+          xcrun simctl io "$ID" screenshot ../out/browser.png
+          xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo; sleep 6
+          xcrun simctl openurl "$ID" "nasdownloads://add?link=magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; sleep 6
+          xcrun simctl io "$ID" screenshot ../out/link.png
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0-${{ github.run_number }}" out/NASDownloads.ipa out/simulator.png --target "$GITHUB_SHA" --title "NAS Downloads 1.0 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it."
+        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.0 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned: sign with your own certificate."
