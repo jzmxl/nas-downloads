@@ -36,4 +36,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0-${{ github.run_number }}" out/NASDownloads.ipa --target "$GITHUB_SHA" --title "NAS Downloads 1.0 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it."
+        run: gh release create "v1.0-${{ github.run_number }}" out/NASDownloads.ipa out/simulator.png --target "$GITHUB_SHA" --title "NAS Downloads 1.0 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it."
