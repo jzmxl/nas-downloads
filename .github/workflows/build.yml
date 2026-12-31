@@ -1,12 +1,13 @@
 name: Build iPhone app
 on:
-  push: { branches: [main] }
+  push: { branches: [drivebay] }
   workflow_dispatch:
 permissions: { contents: write }
+env: { APP: uk.co.jzmxl.drivebay }
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
@@ -15,32 +16,38 @@ jobs:
       - name: Build unsigned app
         run: |
           set -o pipefail
-          cd ios && xcodebuild -project NASDownloads.xcodeproj -scheme NASDownloads -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -80
+          cd ios && xcodebuild -project Drivebay.xcodeproj -scheme Drivebay -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -120
       - name: Package ipa
         run: |
-          mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/NASDownloads.app out/Payload/
-          test -f out/Payload/NASDownloads.app/web/index.html
-          test -d out/Payload/NASDownloads.app/PlugIns/Extras.appex && test -d out/Payload/NASDownloads.app/PlugIns/Share.appex
-          cd out && zip -qry NASDownloads-Extras.ipa Payload && rm -r Payload/NASDownloads.app/PlugIns && zip -qry NASDownloads.ipa Payload && unzip -tq NASDownloads.ipa && unzip -tq NASDownloads-Extras.ipa
-      - name: Open it in a simulator and take a picture
+          mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/Drivebay.app out/Payload/
+          test -f out/Payload/Drivebay.app/web/index.html
+          test -d out/Payload/Drivebay.app/PlugIns/Extras.appex && test -d out/Payload/Drivebay.app/PlugIns/Share.appex
+          cd out && zip -qry Drivebay-Extras.ipa Payload && rm -r Payload/Drivebay.app/PlugIns && zip -qry Drivebay.ipa Payload && unzip -tq Drivebay.ipa && unzip -tq Drivebay-Extras.ipa
+      - name: Try the real app in a simulator against a pretend NAS
         run: |
-          cd ios && xcodebuild -project NASDownloads.xcodeproj -scheme NASDownloads -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build | tail -5
+          (cd ios && xcodebuild -project Drivebay.xcodeproj -scheme Drivebay -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build | tail -5)
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name'] and ('Pro' in d['name'] or 'Plus' in d['name'])][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
-          xcrun simctl install "$ID" sim/Build/Products/Debug-iphonesimulator/NASDownloads.app
-          xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo && sleep 25
-          xcrun simctl io "$ID" screenshot ../out/simulator.png
-          for v in search tidy; do xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view $v; sleep 8; xcrun simctl io "$ID" screenshot ../out/$v.png; done
-          xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo -view web -page https://example.com; sleep 15
-          xcrun simctl io "$ID" screenshot ../out/browser.png
-          xcrun simctl terminate "$ID" uk.co.jzmxl.nasdownloads; xcrun simctl launch "$ID" uk.co.jzmxl.nasdownloads -demo; sleep 6
-          xcrun simctl openurl "$ID" "nasdownloads://add?link=magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; sleep 6
-          xcrun simctl io "$ID" screenshot ../out/link.png
+          xcrun simctl install "$ID" ios/sim/Build/Products/Debug-iphonesimulator/Drivebay.app
+          PORT=5600 node test/fake-nas.js & sleep 2
+          shot() { xcrun simctl io "$ID" screenshot "out/$1.png"; }
+          again() { xcrun simctl terminate "$ID" $APP || true; xcrun simctl launch "$ID" $APP "$@"; }
+          b() { base64 | tr -d '\n'; }
+          PROFILE=$(printf '%s' '{"home":"http://127.0.0.1:5600","away":"","user":"jz","pass":"p&ss wörd","device":""}' | b)
+          again -profile64 "$PROFILE" && sleep 30 && shot home
+          again -profile64 "$PROFILE" -fakepick "From my phone.bin" -script64 "$(b < test/simulator.js)" && sleep 40 && shot preview
+          curl -s http://127.0.0.1:5600/test/report | tee out/report.json; echo; curl -s http://127.0.0.1:5600/test/files | python3 -c "import json,sys;d=json.load(sys.stdin);print('saved on NAS:',d['saved'])" | tee out/saved.txt
+          again -profile64 "$PROFILE" -script64 "$(printf 'while(!S.ready)await new Promise(r=>setTimeout(r,300));openInFiles("/photo/Coast walk");await new Promise(r=>setTimeout(r,2500));$("mView").querySelector("[data-v=grid]").click()' | b)" && sleep 18 && shot photos
+          again -profile64 "$PROFILE" -script64 "$(printf 'while(!S.ready)await new Promise(r=>setTimeout(r,300));await playHere({path:"/video/home/Birthday.mp4",name:"Birthday.mp4"})' | b)" && sleep 14 && shot video
+          xcrun simctl ui "$ID" appearance dark; again -profile64 "$PROFILE" -script64 "$(printf 'show("queue")' | b)" && sleep 16 && shot downloads
+          again -profile64 "$PROFILE" && sleep 4; xcrun simctl openurl "$ID" "drivebay://add?link=magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; sleep 7; shot link
+          curl -s http://127.0.0.1:5600/test/files | python3 -c "import json,sys;print('video pieces asked for:',json.load(sys.stdin)['ranges'])" | tee -a out/saved.txt
+          python3 -c "import json;r=json.load(open('out/report.json'));assert r['connected'] and r['drives']==5 and r['thumbs'][0]==r['thumbs'][1]>5 and r['uploadShown'] and r['text'],r"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v2.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "NAS Downloads 2.1 (${{ github.run_number }})" --notes "NASDownloads.ipa is the app. NASDownloads-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned, so sign with your own certificate."
+        run: gh release create "drivebay-1.0-${{ github.run_number }}" out/*.ipa out/*.png --latest=false --target "$GITHUB_SHA" --title "Drivebay 1.0 (${{ github.run_number }})" --notes "Drivebay.ipa is the app. Drivebay-Extras.ipa adds Lock Screen progress and a share button. Both are unsigned, so sign with your own certificate."

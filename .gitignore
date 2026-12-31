@@ -4,5 +4,6 @@ ios/Info.plist
 ios/build
 ios/sim
 out
+test/__pycache__
 ios/Extras/Info.plist
 ios/Share/Info.plist

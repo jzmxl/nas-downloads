@@ -2,25 +2,35 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NAS Downloads</title>
-<meta name="claude:search" content="A phone-sized torrent download manager for a Synology NAS running Download Station. A live speed graph sits above a detailed list of downloads that can be searched, sorted and filtered by size, date added, progress, folder and type. Other tabs search torrent sites, follow RSS feeds and open a browser, and a tidy screen renames and files finished films and TV. Dark navy with blue accents; this web copy runs on sample downloads.">
+<title>Drivebay</title>
+<meta name="claude:search" content="A phone app for looking after a Synology NAS. The home screen draws the NAS with its drive bays, and tapping a drive pulls it out to show its health. Below are storage, processor, memory, network and temperature. Other tabs are a file manager, Download Station with search and feeds, and system controls. White cards on pale grey with black pills, one blue and springy movement. This web copy runs on a made-up NAS.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main id="v-home">
-  <header class="hero">
-    <div class="top">
-      <button id="conn" class="conn"><i class="dot"></i><span id="connText">Connecting</span></button>
-      <button id="btnPauseAll" class="ico" aria-label="Pause all"></button>
-      <button id="btnSettings" class="ico" aria-label="Settings"></button>
+<header id="top" class="top">
+  <button id="conn" class="conn"><i class="dot"></i><span id="connText">Connecting</span></button>
+  <button id="btnSettings" class="ico" aria-label="Settings"></button>
+</header>
+<main id="v-nas" class="view"></main>
+<main id="v-files" class="view" hidden></main>
+<main id="v-system" class="view" hidden></main>
+<header id="dlHead" class="dlHead" hidden>
+  <div class="bar2"><h1>Downloads</h1><button id="btnSlow" class="ico" aria-label="Slow mode" aria-pressed="false"></button><button id="btnPauseAll" class="ico" aria-label="Pause all"></button></div>
+  <div id="dlSeg" class="wideSeg"></div>
+</header>
+<main id="v-queue" class="view" hidden>
+  <section class="card speedCard">
+    <div class="speedTop">
+      <div><h2 class="cap">Download speed</h2><p class="speed"><b id="spd" class="num"></b><span id="spdU">KB/s</span></p></div>
+      <button id="btnLimits" class="mini"></button>
     </div>
-    <div class="speed"><b id="spd">0</b><span id="spdU">KB/s</span></div>
+    <canvas id="graph" class="dots" role="img" aria-label="Download and upload speed over the last few minutes"></canvas>
     <p class="sub"><span id="upl"></span><span id="act"></span></p>
-    <svg id="graph" role="img" aria-label="Download and upload speed over the last few minutes"></svg>
     <dl class="facts" id="facts"></dl>
-  </header>
+  </section>
+  <section id="week" class="card week" hidden></section>
   <button id="tidyBar" class="tidybar" hidden><span id="tidyN"></span><b>Review</b></button>
   <section class="tools">
     <div class="find">
@@ -30,8 +40,8 @@
     </div>
     <div class="chips" id="chips"></div>
     <div class="pills" id="pills"></div>
-    <div class="count"><span id="count" aria-live="polite"></span><button id="btnSelect">Select</button></div>
   </section>
+  <div class="count"><span id="count" aria-live="polite"></span><button id="btnSelect">Select</button></div>
   <section id="list" class="list"></section>
   <section id="empty" class="empty" hidden></section>
 </main>
@@ -39,18 +49,23 @@
 <main id="v-search" class="view" hidden></main>
 <main id="v-feeds" class="view" hidden></main>
 <main id="v-web" class="view" hidden></main>
-<nav id="tabbar" class="tabbar" aria-label="Main"></nav>
-<button id="fab" class="fab" aria-label="Add download"></button>
+<button id="work" class="work" hidden></button>
+<div class="dock"><nav id="tabbar" class="tabbar" aria-label="Main"></nav><button id="fab" class="fab" aria-label="Add download" hidden></button></div>
 <div id="bulk" class="bulk" hidden></div>
 <div id="shade" class="shade" hidden></div>
 <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
-  <div class="sheetHead"><button id="sheetBack" class="ico" aria-label="Back" hidden></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="ico" aria-label="Close"></button></div>
+  <div class="sheetHead"><i class="grab"></i><button id="sheetBack" class="ico" aria-label="Back" hidden></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="ico" aria-label="Close"></button></div>
   <div id="sheetBody"></div>
 </section>
+<div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-label="Picture" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="demo.js"></script>
+<script src="motion.js"></script>
 <script src="more.js"></script>
 <script src="tidy.js"></script>
+<script src="nas.js"></script>
+<script src="files.js"></script>
+<script src="system.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ import Security
 /// Sends requests to the NAS. A certificate Apple cannot verify is refused
 /// unless the person has approved that exact certificate for that address.
 final class NASClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private struct Refusal { let host: String; let fingerprint: String; let changed: Bool }
+    struct Refusal { let host: String; let fingerprint: String; let changed: Bool }
 
     private let lock = NSLock()
     private var refusals: [Int: Refusal] = [:]
@@ -83,7 +83,7 @@ final class NASClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         case .timedOut: return "The NAS did not answer in time. Check the address and that you are on the same network."
         case .cannotFindHost, .dnsLookupFailed: return "That address could not be found."
         case .cannotConnectToHost: return "Nothing answered at that address. Check the address and port."
-        case .notConnectedToInternet: return "Your iPhone is offline, or NAS Downloads needs Local Network access in iPhone Settings."
+        case .notConnectedToInternet: return "Your iPhone is offline, or Drivebay needs Local Network access in iPhone Settings."
         default: return "Could not reach the NAS. \(error.localizedDescription)"
         }
     }
@@ -111,21 +111,23 @@ final class NASClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     // MARK: Certificates
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (answer, credential, refusal) = judge(challenge)
+        if let refusal { lock.withLock { refusals[task.taskIdentifier] = refusal } }
+        completionHandler(answer, credential)
+    }
+
+    /// The one place that decides whether a server's certificate is acceptable.
+    func judge(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?, Refusal?) {
         let space = challenge.protectionSpace
-        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust else {
-            return completionHandler(.performDefaultHandling, nil)
-        }
-        if SecTrustEvaluateWithError(trust, nil) { return completionHandler(.useCredential, URLCredential(trust: trust)) }
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else {
-            return completionHandler(.cancelAuthenticationChallenge, nil)
-        }
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust else { return (.performDefaultHandling, nil, nil) }
+        if SecTrustEvaluateWithError(trust, nil) { return (.useCredential, URLCredential(trust: trust), nil) }
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else { return (.cancelAuthenticationChallenge, nil, nil) }
         let digest = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
         let fingerprint = digest.map { String(format: "%02X", $0) }.joined(separator: ":")
         let host = "\(space.host):\(space.port)"
         let known = lock.withLock { approved[host] }
-        if known == fingerprint { return completionHandler(.useCredential, URLCredential(trust: trust)) }
-        lock.withLock { refusals[task.taskIdentifier] = Refusal(host: host, fingerprint: fingerprint, changed: known != nil) }
-        completionHandler(.cancelAuthenticationChallenge, nil)
+        if known == fingerprint { return (.useCredential, URLCredential(trust: trust), nil) }
+        return (.cancelAuthenticationChallenge, nil, Refusal(host: host, fingerprint: fingerprint, changed: known != nil))
     }
 
     /// Never carry a sign-in to a different server or down to an unencrypted one.

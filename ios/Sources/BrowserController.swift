@@ -24,11 +24,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let navy = UIColor(red: 11 / 255, green: 16 / 255, blue: 32 / 255, alpha: 1)
-        let blue = UIColor(red: 107 / 255, green: 151 / 255, blue: 1, alpha: 1)
-        view.backgroundColor = navy
-        view.tintColor = blue
-        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = Palette.ground
+        view.tintColor = Palette.blue
 
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -36,7 +33,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
         field.delegate = self
         field.borderStyle = .roundedRect
-        field.backgroundColor = UIColor(red: 21 / 255, green: 28 / 255, blue: 51 / 255, alpha: 1)
+        field.backgroundColor = Palette.card
         field.keyboardType = .webSearch
         field.returnKeyType = .go
         field.autocapitalizationType = .none
@@ -51,7 +48,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         done.setContentHuggingPriority(.required, for: .horizontal)
         let top = UIStackView(arrangedSubviews: [field, done])
         top.spacing = 12
-        progress.tintColor = blue
+        progress.tintColor = Palette.blue
 
         let bar = UIToolbar()
         let gap = { UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil) }

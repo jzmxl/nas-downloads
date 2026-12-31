@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-private let blue = Color(red: 107 / 255, green: 151 / 255, blue: 1)
+private let blue = Color(red: 117 / 255, green: 151 / 255, blue: 1)
 
 @main
 struct ExtrasBundle: WidgetBundle {
@@ -24,7 +24,7 @@ struct DownloadProgress: Widget {
                 .foregroundStyle(.secondary)
             }
             .padding()
-            .activityBackgroundTint(Color(red: 11 / 255, green: 16 / 255, blue: 32 / 255))
+            .activityBackgroundTint(Color.black)
             .activitySystemActionForegroundColor(.white)
             .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in

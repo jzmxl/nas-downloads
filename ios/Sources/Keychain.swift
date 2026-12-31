@@ -5,7 +5,7 @@ import Security
 /// Readable while the phone is locked (once unlocked since restart) so finish alerts can check the NAS.
 enum Keychain {
     private static func query(_ key: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "NASDownloads", kSecAttrAccount as String: key]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Drivebay", kSecAttrAccount as String: key]
     }
 
     static func read(_ key: String) -> String? {

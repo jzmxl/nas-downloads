@@ -7,7 +7,7 @@ final class ShareController: UIViewController {
         super.viewDidAppear(animated)
         Task { @MainActor in
             if let link = await sharedLink() {
-                var target = URLComponents(string: "nasdownloads://add")!
+                var target = URLComponents(string: "drivebay://add")!
                 target.queryItems = [URLQueryItem(name: "link", value: link)]
                 if let url = target.url { open(url) }
             }
